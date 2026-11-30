@@ -392,6 +392,11 @@ let compSearch = '';
 let compRegionFilter = 'ALL';
 let compStatusFilter = 'ALL';
 let showAllComputers = false;
+let showAllDoneByRegion = {
+    'Miền Bắc': false,
+    'Miền Trung': false,
+    'Miền Nam': false
+};
 let faultySearch = '';
 let repairSearch = '';
 let showAllRepairs = false;
@@ -399,20 +404,17 @@ let showAllRepairs = false;
 function navigate(page) {
     currentPage = page;
     document.querySelectorAll('.nav-item').forEach(btn => {
-        if (btn.dataset.page === page) {
-            btn.classList.add('bg-blue-50', 'text-blue-600');
-            btn.classList.remove('text-slate-600', 'hover:bg-slate-50');
-        } else {
-            btn.classList.remove('bg-blue-50', 'text-blue-600');
-            btn.classList.add('text-slate-600', 'hover:bg-slate-50');
-        }
+        const isActive = btn.dataset.page === page;
+        btn.className = `nav-item ${btn.id === 'nav-settings-btn' && !isAdmin() ? 'hidden' : 'flex'} w-full items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all text-left ${
+            isActive
+                ? 'bg-blue-50 text-blue-600 font-extrabold shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-semibold'
+        }`;
     });
 
     const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebar-overlay');
     if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
-        sidebar.classList.add('-translate-x-full');
-        if (overlay) overlay.classList.add('hidden');
+        toggleSidebar();
     }
 
     if (page === 'dashboard') renderDashboard();
@@ -429,67 +431,76 @@ function navigate(page) {
 // 4. TRANG CHỦ (DASHBOARD)
 // ============================================================================
 function renderDashboard() {
+    const main = document.getElementById('main-content');
     const total = computers.length;
-    const pendingCount = computers.filter(c => c.status === 'Chờ xử lý').length;
+    const waitingCount = computers.filter(c => c.status === 'Chờ xử lý').length;
     const repairingCount = computers.filter(c => c.status === 'Đang sửa').length;
     const doneCount = computers.filter(c => c.status === 'Sửa xong').length;
+    const totalCost = computers.reduce((sum, c) => sum + (Number(c.cost) || 0), 0);
 
-    const main = document.getElementById('main-content');
     main.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Tổng quan Điều phối Thiết bị</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Theo dõi nhanh tình trạng tiếp nhận & bảo trì máy tính trên toàn quốc</p>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Tổng quan Hệ thống 3 Miền</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Theo dõi trạng thái thiết bị & tiến độ sửa chữa toàn quốc</p>
             </div>
-            <button onclick="openFaultyInputModal('Chờ xử lý')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow-sm transition-all">
+            <button onclick="openFaultyInputModal('Chờ xử lý')" class="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm shadow-amber-500/20 flex items-center justify-center gap-2 transition-all">
                 <span>⚠️</span> <span>NHẬP MÁY LỖI</span>
             </button>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div onclick="navigate('computers')" class="card-elevated rounded-2xl p-5 cursor-pointer hover:border-blue-300 transition-all">
-                <div class="text-xs font-bold text-slate-500">Tổng thiết bị</div>
-                <div class="text-2xl font-extrabold text-slate-800 mt-1.5">${total}</div>
-                <div class="text-[11px] text-blue-600 font-semibold mt-1">3 Miền Bắc • Trung • Nam</div>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div onclick="navigate('computers')" class="card-elevated rounded-2xl p-4 cursor-pointer hover:border-blue-300 transition-all">
+                <div class="text-[11px] font-bold text-slate-400 uppercase">Tổng thiết bị</div>
+                <div class="text-2xl font-extrabold text-slate-800 mt-1">${total}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Bắc • Trung • Nam</div>
             </div>
-            <div onclick="navigate('faulty')" class="card-elevated rounded-2xl p-5 cursor-pointer hover:border-amber-300 transition-all">
-                <div class="text-xs font-bold text-amber-700">Chờ xử lý (Máy lỗi)</div>
-                <div class="text-2xl font-extrabold text-amber-600 mt-1.5">${pendingCount}</div>
-                <div class="text-[11px] text-slate-400 font-medium mt-1">Đang chờ IT tiếp nhận</div>
+            <div onclick="navigate('faulty')" class="card-elevated rounded-2xl p-4 cursor-pointer hover:border-amber-300 transition-all">
+                <div class="text-[11px] font-bold text-amber-600 uppercase">Chờ xử lý</div>
+                <div class="text-2xl font-extrabold text-amber-600 mt-1">${waitingCount}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Mới báo lỗi</div>
             </div>
-            <div onclick="navigate('repairs')" class="card-elevated rounded-2xl p-5 cursor-pointer hover:border-blue-300 transition-all">
-                <div class="text-xs font-bold text-blue-700">Đang sửa chữa</div>
-                <div class="text-2xl font-extrabold text-blue-600 mt-1.5">${repairingCount}</div>
-                <div class="text-[11px] text-slate-400 font-medium mt-1">IT đang xử lý kỹ thuật</div>
+            <div onclick="navigate('repairs')" class="card-elevated rounded-2xl p-4 cursor-pointer hover:border-blue-300 transition-all">
+                <div class="text-[11px] font-bold text-blue-600 uppercase">Đang sửa</div>
+                <div class="text-2xl font-extrabold text-blue-600 mt-1">${repairingCount}</div>
+                <div class="text-[11px] text-slate-500 mt-1">IT đang xử lý</div>
             </div>
-            <div onclick="navigate('computers')" class="card-elevated rounded-2xl p-5 cursor-pointer hover:border-emerald-300 transition-all">
-                <div class="text-xs font-bold text-emerald-700">Đã sửa xong</div>
-                <div class="text-2xl font-extrabold text-emerald-600 mt-1.5">${doneCount}</div>
-                <div class="text-[11px] text-slate-400 font-medium mt-1">Sẵn sàng bàn giao</div>
+            <div onclick="navigate('computers')" class="card-elevated rounded-2xl p-4 cursor-pointer hover:border-emerald-300 transition-all">
+                <div class="text-[11px] font-bold text-emerald-600 uppercase">Sửa xong</div>
+                <div class="text-2xl font-extrabold text-emerald-600 mt-1">${doneCount}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Hoàn tất kỹ thuật</div>
+            </div>
+            <div class="card-elevated rounded-2xl p-4 col-span-2 lg:col-span-1">
+                <div class="text-[11px] font-bold text-slate-400 uppercase">Chi phí dự kiến</div>
+                <div class="text-lg sm:text-xl font-extrabold text-slate-800 mt-1 truncate">${formatMoney(totalCost)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Tổng toàn hệ thống</div>
             </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(reg => {
                 const regList = computers.filter(c => c.region === reg);
+                const regDone = regList.filter(c => c.status === 'Sửa xong').length;
+                const regRepair = regList.filter(c => c.status === 'Đang sửa').length;
+                const regWait = regList.filter(c => c.status === 'Chờ xử lý').length;
                 return `
                     <div class="card-elevated rounded-2xl p-5 space-y-3">
                         <div class="flex items-center justify-between">
-                            <h3 class="text-sm font-extrabold text-slate-800">🏢 ${reg}</h3>
-                            <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-extrabold">${regList.length} máy</span>
+                            <span class="font-extrabold text-slate-800 text-sm">🏢 ${reg}</span>
+                            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold">${regList.length} máy</span>
                         </div>
                         <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                            <div class="p-2.5 rounded-xl bg-amber-50 text-amber-800">
-                                <div class="text-[10px] font-bold">Chờ xử lý</div>
-                                <div class="text-base font-extrabold mt-0.5">${regList.filter(c => c.status === 'Chờ xử lý').length}</div>
+                            <div class="p-2 rounded-xl bg-amber-50 text-amber-800 font-bold">
+                                <div class="text-base font-extrabold">${regWait}</div>
+                                <div class="text-[10px]">Chờ xử lý</div>
                             </div>
-                            <div class="p-2.5 rounded-xl bg-blue-50 text-blue-800">
-                                <div class="text-[10px] font-bold">Đang sửa</div>
-                                <div class="text-base font-extrabold mt-0.5">${regList.filter(c => c.status === 'Đang sửa').length}</div>
+                            <div class="p-2 rounded-xl bg-blue-50 text-blue-800 font-bold">
+                                <div class="text-base font-extrabold">${regRepair}</div>
+                                <div class="text-[10px]">Đang sửa</div>
                             </div>
-                            <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-800">
-                                <div class="text-[10px] font-bold">Sửa xong</div>
-                                <div class="text-base font-extrabold mt-0.5">${regList.filter(c => c.status === 'Sửa xong').length}</div>
+                            <div class="p-2 rounded-xl bg-emerald-50 text-emerald-800 font-bold">
+                                <div class="text-base font-extrabold">${regDone}</div>
+                                <div class="text-[10px]">Sửa xong</div>
                             </div>
                         </div>
                     </div>
@@ -500,54 +511,60 @@ function renderDashboard() {
 }
 
 // ============================================================================
-// 5. QUẢN LÝ MÁY TÍNH & DANH SÁCH SỬA XONG THEO MIỀN
+// 5. QUẢN LÝ MÁY TÍNH
 // ============================================================================
 function renderComputers() {
+    const main = document.getElementById('main-content');
+    const q = compSearch.trim().toLowerCase();
     const filtered = computers.filter(c => {
-        const q = compSearch.toLowerCase();
-        const matchQ = !q ||
-            (c.code && c.code.toLowerCase().includes(q)) ||
-            (c.model && c.model.toLowerCase().includes(q)) ||
-            (c.customer && c.customer.toLowerCase().includes(q)) ||
-            (c.issue && c.issue.toLowerCase().includes(q));
+        const matchQuery = !q ||
+            (c.code || '').toLowerCase().includes(q) ||
+            (c.model || '').toLowerCase().includes(q) ||
+            (c.customer || '').toLowerCase().includes(q) ||
+            (c.region || '').toLowerCase().includes(q) ||
+            (c.issue || '').toLowerCase().includes(q);
         const matchReg = compRegionFilter === 'ALL' || c.region === compRegionFilter;
         const matchSt = compStatusFilter === 'ALL' || c.status === compStatusFilter;
-        return matchQ && matchReg && matchSt;
+        return matchQuery && matchReg && matchSt;
     });
 
-    const displayedComputers = showAllComputers ? filtered : filtered.slice(0, 1);
+    const visibleComputers = showAllComputers ? filtered : filtered.slice(0, 1);
     const hasMoreComputers = filtered.length > 1;
 
-    const main = document.getElementById('main-content');
     main.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Danh sách Quản lý Máy tính</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Nhấn vào từng dòng thiết bị để xem chi tiết hoặc cập nhật trạng thái xử lý ${!showAllComputers && hasMoreComputers ? `(Đang hiện 1/${filtered.length} máy đầu tiên)` : ''}</p>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Danh sách Quản lý Máy tính</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Nhấn vào từng dòng thiết bị để xem chi tiết hoặc cập nhật trạng thái xử lý</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2">
                 ${hasMoreComputers ? `
-                    <button onclick="showAllComputers = !showAllComputers; renderComputers()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-extrabold text-xs shadow-2xs transition-all">
-                        <span>${showAllComputers ? '🔼 Thu gọn (1 máy)' : `📋 Xem tất cả (${filtered.length})`}</span>
+                    <button onclick="showAllComputers = !showAllComputers; renderComputers()" class="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-extrabold transition-all">
+                        ${showAllComputers ? '🔼 Thu gọn (1 máy)' : `📋 Xem tất cả (${filtered.length})`}
                     </button>
                 ` : ''}
-                <button onclick="exportFilteredComputersExcel()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition-all">
-                    <span>📥</span> <span>Xuất file Excel</span>
+                <button onclick="exportFilteredComputersExcel()" class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-all">
+                    📥 Xuất file Excel
                 </button>
             </div>
         </div>
 
-        <div class="card-elevated rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <input type="text" value="${compSearch}" oninput="compSearch=this.value; renderComputers()" placeholder="🔍 Tìm mã số máy, khách hàng, lỗi..." class="px-3.5 py-2.5 rounded-xl border border-slate-200">
-            <select onchange="compRegionFilter=this.value; renderComputers()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold">
-                <option value="ALL" ${compRegionFilter==='ALL'?'selected':''}>Tất cả Chi nhánh (3 Miền)</option>
-                <option value="Miền Bắc" ${compRegionFilter==='Miền Bắc'?'selected':''}>Miền Bắc</option>
-                <option value="Miền Trung" ${compRegionFilter==='Miền Trung'?'selected':''}>Miền Trung</option>
-                <option value="Miền Nam" ${compRegionFilter==='Miền Nam'?'selected':''}>Miền Nam</option>
+        <div class="card-elevated rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input type="text" value="${compSearch}" oninput="compSearch = this.value; renderComputers()" placeholder="🔍 Tìm mã máy, loại máy, khách hàng..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 text-xs focus:outline-none focus:border-blue-500">
+            <select onchange="compRegionFilter = this.value; renderComputers()" class="w-full px-4 py-2.5 rounded-full border border-slate-200 text-xs font-semibold bg-white focus:outline-none focus:border-blue-500">
+                <option value="ALL" ${compRegionFilter === 'ALL' ? 'selected' : ''}>Tất cả Chi nhánh (3 Miền)</option>
+                <option value="Miền Bắc" ${compRegionFilter === 'Miền Bắc' ? 'selected' : ''}>Miền Bắc</option>
+                <option value="Miền Trung" ${compRegionFilter === 'Miền Trung' ? 'selected' : ''}>Miền Trung</option>
+                <option value="Miền Nam" ${compRegionFilter === 'Miền Nam' ? 'selected' : ''}>Miền Nam</option>
             </select>
-            <select onchange="compStatusFilter=this.value; renderComputers()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold">
-                <option value="ALL" ${compStatusFilter==='ALL'?'selected':''}>Tất cả Trạng thái</option>
-                ${['Chờ xử lý', 'Đang sửa', 'Sửa xong', 'Gửi trả chi nhánh', 'Gửi nhà cung cấp', 'Thanh lý'].map(st => `<option value="${st}" ${compStatusFilter===st?'selected':''}>${st}</option>`).join('')}
+            <select onchange="compStatusFilter = this.value; renderComputers()" class="w-full px-4 py-2.5 rounded-full border border-slate-200 text-xs font-semibold bg-white focus:outline-none focus:border-blue-500">
+                <option value="ALL" ${compStatusFilter === 'ALL' ? 'selected' : ''}>Tất cả Trạng thái</option>
+                <option value="Chờ xử lý" ${compStatusFilter === 'Chờ xử lý' ? 'selected' : ''}>Chờ xử lý</option>
+                <option value="Đang sửa" ${compStatusFilter === 'Đang sửa' ? 'selected' : ''}>Đang sửa</option>
+                <option value="Sửa xong" ${compStatusFilter === 'Sửa xong' ? 'selected' : ''}>Sửa xong</option>
+                <option value="Gửi trả chi nhánh" ${compStatusFilter === 'Gửi trả chi nhánh' ? 'selected' : ''}>Gửi trả chi nhánh</option>
+                <option value="Gửi nhà cung cấp" ${compStatusFilter === 'Gửi nhà cung cấp' ? 'selected' : ''}>Gửi nhà cung cấp</option>
+                <option value="Thanh lý" ${compStatusFilter === 'Thanh lý' ? 'selected' : ''}>Thanh lý</option>
             </select>
         </div>
 
@@ -557,28 +574,28 @@ function renderComputers() {
                     <thead>
                         <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-extrabold text-slate-500 uppercase">
                             <th class="py-3.5 px-4">STT</th>
-                            <th class="py-3.5 px-4">Mã số máy</th>
-                            <th class="py-3.5 px-4">Loại máy</th>
-                            <th class="py-3.5 px-4">Khách hàng</th>
-                            <th class="py-3.5 px-4">Chi nhánh</th>
-                            <th class="py-3.5 px-4">Tình trạng</th>
-                            <th class="py-3.5 px-4">Ngày báo lỗi</th>
-                            <th class="py-3.5 px-4">Ngày sửa xong</th>
+                            <th class="py-3.5 px-4">MÃ SỐ MÁY</th>
+                            <th class="py-3.5 px-4">LOẠI MÁY</th>
+                            <th class="py-3.5 px-4">KHÁCH HÀNG</th>
+                            <th class="py-3.5 px-4">CHI NHÁNH</th>
+                            <th class="py-3.5 px-4">TÌNH TRẠNG</th>
+                            <th class="py-3.5 px-4">NGÀY BÁO LỖI</th>
+                            <th class="py-3.5 px-4">NGÀY SỬA XONG</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        ${displayedComputers.length === 0 ? `
-                            <tr><td colspan="8" class="py-10 text-center text-slate-400 font-medium">Không tìm thấy thiết bị nào phù hợp.</td></tr>
-                        ` : displayedComputers.map((c, idx) => `
-                            <tr onclick="openComputerDetail('${c.id}')" class="hover:bg-blue-50/50 cursor-pointer transition-colors">
-                                <td class="py-3.5 px-4 text-slate-500 font-semibold">${idx + 1}</td>
+                        ${visibleComputers.length === 0 ? `
+                            <tr><td colspan="8" class="py-10 text-center text-slate-400">Không tìm thấy thiết bị nào phù hợp.</td></tr>
+                        ` : visibleComputers.map((c, idx) => `
+                            <tr onclick="openComputerDetail('${c.id}')" class="hover:bg-blue-50/40 cursor-pointer transition-colors">
+                                <td class="py-3.5 px-4 font-semibold text-slate-500">${idx + 1}</td>
                                 <td class="py-3.5 px-4 font-extrabold text-blue-600">${c.code}</td>
-                                <td class="py-3.5 px-4 font-bold text-slate-800">${c.model}</td>
-                                <td class="py-3.5 px-4 text-slate-700">${c.customer || '—'}</td>
+                                <td class="py-3.5 px-4 font-bold text-slate-700">${c.model}</td>
+                                <td class="py-3.5 px-4 text-slate-600">${c.customer || '—'}</td>
                                 <td class="py-3.5 px-4 font-semibold text-slate-700">${c.region}</td>
                                 <td class="py-3.5 px-4">${getStatusBadge(c.status)}</td>
-                                <td class="py-3.5 px-4 text-slate-600">${c.confirmDate || c.date || '—'}</td>
-                                <td class="py-3.5 px-4 font-bold text-emerald-700">${c.doneDate || '—'}</td>
+                                <td class="py-3.5 px-4 text-slate-500">${c.confirmDate || c.date || '—'}</td>
+                                <td class="py-3.5 px-4 font-semibold ${c.doneDate ? 'text-emerald-700' : 'text-slate-400'}">${c.doneDate || '—'}</td>
                             </tr>
                         `).join('')}
                     </tbody>
@@ -589,12 +606,23 @@ function renderComputers() {
         <div class="space-y-4">
             ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(reg => {
                 const doneList = computers.filter(c => c.region === reg && c.status === 'Sửa xong');
+                const isExpanded = !!showAllDoneByRegion[reg];
+                const visibleDoneList = isExpanded ? doneList : doneList.slice(0, 15);
+                const hasMoreDone = doneList.length > 15;
                 return `
                     <div class="card-elevated rounded-2xl p-5 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                            <h3 class="text-sm font-extrabold text-slate-800">🏢 List ${reg} (Sửa xong)</h3>
                             <div class="flex items-center gap-2">
+                                <h3 class="text-sm font-extrabold text-slate-800">🏢 List ${reg} (Sửa xong)</h3>
+                                ${!isExpanded && hasMoreDone ? `<span class="text-[11px] text-slate-400 font-medium">(Đang hiện 15/${doneList.length} máy)</span>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
                                 <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-extrabold">${doneList.length} máy</span>
+                                ${hasMoreDone ? `
+                                    <button onclick="showAllDoneByRegion['${reg}'] = !showAllDoneByRegion['${reg}']; renderComputers()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-extrabold transition-all">
+                                        ${isExpanded ? '🔼 Thu gọn (15 máy)' : `📋 Hiển thị tất cả (${doneList.length})`}
+                                    </button>
+                                ` : ''}
                                 <button onclick="exportRegionDoneExcel('${reg}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-all">
                                     📥 Xuất Excel
                                 </button>
@@ -606,7 +634,7 @@ function renderComputers() {
                             </div>
                         ` : `
                             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                ${doneList.map(c => `
+                                ${visibleDoneList.map(c => `
                                     <div onclick="openComputerDetail('${c.id}')" class="p-4 rounded-xl border border-slate-200/80 hover:border-blue-300 bg-white cursor-pointer space-y-2 text-xs transition-all">
                                         <div class="flex items-center justify-between">
                                             <span class="font-extrabold text-blue-600 text-sm">#${c.code} <span class="text-slate-500 font-semibold">(${c.model})</span></span>
@@ -630,42 +658,29 @@ function renderComputers() {
 }
 
 // ============================================================================
-// 6. MÁY LỖI (CHỜ XỬ LÝ) & MÁY ĐANG SỬA
+// 6. DANH SÁCH MÁY LỖI (CHỜ XỬ LÝ)
 // ============================================================================
-function acceptFaultyByIT(id) {
-    if (!isAdmin()) {
-        showToast('Chỉ Quản trị viên mới có quyền tiếp nhận!', 'error');
-        return;
-    }
-    const comp = computers.find(c => c.id === id);
-    if (!comp) return;
-    comp.status = 'Đang sửa';
-    saveData();
-    showToast(`IT đã tiếp nhận kiểm tra máy #${comp.code} (Đang sửa)`);
-    renderFaultyMachines();
-}
-
 function renderFaultyMachines() {
+    const main = document.getElementById('main-content');
+    const q = faultySearch.trim().toLowerCase();
     const faultyList = computers.filter(c => {
         if (c.status !== 'Chờ xử lý') return false;
-        const q = faultySearch.toLowerCase();
-        return !q ||
-            (c.code && c.code.toLowerCase().includes(q)) ||
-            (c.model && c.model.toLowerCase().includes(q)) ||
-            (c.customer && c.customer.toLowerCase().includes(q)) ||
-            (c.region && c.region.toLowerCase().includes(q)) ||
-            (c.issue && c.issue.toLowerCase().includes(q));
+        if (!q) return true;
+        return (c.code || '').toLowerCase().includes(q) ||
+               (c.model || '').toLowerCase().includes(q) ||
+               (c.customer || '').toLowerCase().includes(q) ||
+               (c.region || '').toLowerCase().includes(q) ||
+               (c.issue || '').toLowerCase().includes(q);
     });
 
-    const main = document.getElementById('main-content');
     main.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Danh sách Máy Lỗi (Chờ xử lý)</h2>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Danh sách Máy Lỗi (Chờ xử lý)</h2>
                 <p class="text-xs text-slate-500 mt-0.5">Các thiết bị mới tiếp nhận báo lỗi từ Trang chủ — IT kiểm tra và chuyển trạng thái khi bắt đầu sửa chữa</p>
             </div>
             <div class="w-full sm:w-72">
-                <input type="text" value="${faultySearch}" oninput="faultySearch=this.value; renderFaultyMachines()" placeholder="🔍 Tìm mã máy, khách hàng, lỗi..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs">
+                <input type="text" value="${faultySearch}" oninput="faultySearch = this.value; renderFaultyMachines()" placeholder="🔍 Tìm kiếm mã máy, lỗi, khách hàng..." class="w-full px-4 py-2.5 rounded-full bg-white border border-slate-200 text-xs focus:outline-none focus:border-blue-500">
             </div>
         </div>
 
@@ -674,28 +689,28 @@ function renderFaultyMachines() {
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-extrabold text-slate-500 uppercase">
-                            <th class="py-3.5 px-4">Mã số máy</th>
-                            <th class="py-3.5 px-4">Khách hàng</th>
-                            <th class="py-3.5 px-4">Chi nhánh</th>
-                            <th class="py-3.5 px-4">Tình trạng lỗi</th>
-                            <th class="py-3.5 px-4">Ngày báo lỗi</th>
-                            <th class="py-3.5 px-4">Trạng thái</th>
-                            <th class="py-3.5 px-4 text-right">Thao tác IT</th>
+                            <th class="py-3.5 px-4">MÃ SỐ MÁY</th>
+                            <th class="py-3.5 px-4">KHÁCH HÀNG</th>
+                            <th class="py-3.5 px-4">CHI NHÁNH</th>
+                            <th class="py-3.5 px-4">TÌNH TRẠNG LỖI</th>
+                            <th class="py-3.5 px-4">NGÀY BÁO LỖI</th>
+                            <th class="py-3.5 px-4">TRẠNG THÁI</th>
+                            <th class="py-3.5 px-4 text-right">THAO TÁC IT</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         ${faultyList.length === 0 ? `
-                            <tr><td colspan="7" class="py-10 text-center text-slate-400 font-medium">Không có máy lỗi nào đang chờ xử lý.</td></tr>
+                            <tr><td colspan="7" class="py-10 text-center text-slate-400">Chưa có thiết bị lỗi nào đang chờ xử lý.</td></tr>
                         ` : faultyList.map(c => `
-                            <tr onclick="openComputerDetail('${c.id}')" class="hover:bg-amber-50/40 cursor-pointer transition-colors">
-                                <td class="py-3.5 px-4 font-extrabold text-blue-600">${c.code} <span class="text-slate-400 font-semibold">(${c.model})</span></td>
-                                <td class="py-3.5 px-4 text-slate-700 font-medium">${c.customer || '—'}</td>
+                            <tr class="hover:bg-amber-50/30 transition-colors">
+                                <td onclick="openComputerDetail('${c.id}')" class="py-3.5 px-4 font-extrabold text-blue-600 cursor-pointer">${c.code} <span class="text-slate-400 font-normal">(${c.model})</span></td>
+                                <td class="py-3.5 px-4 text-slate-700">${c.customer || '—'}</td>
                                 <td class="py-3.5 px-4 font-semibold text-slate-700">${c.region}</td>
                                 <td class="py-3.5 px-4 text-slate-700">${c.issue || '—'}</td>
-                                <td class="py-3.5 px-4 text-slate-600">${c.confirmDate || c.date || '—'}</td>
+                                <td class="py-3.5 px-4 text-slate-500">${c.confirmDate || c.date || '—'}</td>
                                 <td class="py-3.5 px-4">${getStatusBadge(c.status)}</td>
-                                <td class="py-3.5 px-4 text-right" onclick="event.stopPropagation()">
-                                    <button onclick="acceptFaultyByIT('${c.id}')" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-2xs transition-all">
+                                <td class="py-3.5 px-4 text-right">
+                                    <button onclick="receiveFaultyForRepair('${c.id}')" class="px-3.5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold shadow-xs transition-all">
                                         🔧 IT Nhận & Kiểm tra
                                     </button>
                                 </td>
@@ -708,50 +723,56 @@ function renderFaultyMachines() {
     `;
 }
 
+function receiveFaultyForRepair(id) {
+    const comp = computers.find(c => c.id === id);
+    if (!comp) return;
+    comp.status = 'Đang sửa';
+    saveData();
+    showToast(`Đã tiếp nhận máy #${comp.code} sang trạng thái Đang sửa!`);
+    renderFaultyMachines();
+}
+
+// ============================================================================
+// 7. MÁY ĐANG SỬA
+// ============================================================================
 function renderRepairs() {
-    const activeRepairs = computers.filter(c => {
-        if (c.status !== 'Đang sửa' && c.status !== 'Sửa xong') return false;
-        const q = repairSearch.toLowerCase();
-        return !q ||
-            (c.code && c.code.toLowerCase().includes(q)) ||
-            (c.model && c.model.toLowerCase().includes(q)) ||
-            (c.customer && c.customer.toLowerCase().includes(q)) ||
-            (c.region && c.region.toLowerCase().includes(q)) ||
-            (c.issue && c.issue.toLowerCase().includes(q)) ||
-            (c.status && c.status.toLowerCase().includes(q));
-    });
-    const displayedRepairs = showAllRepairs ? activeRepairs : activeRepairs.slice(0, 10);
-    const hasMore = activeRepairs.length > 10;
     const main = document.getElementById('main-content');
+    const q = repairSearch.trim().toLowerCase();
+    const activeRepairs = computers.filter(c => {
+        const isRepairItem = ['Đang sửa', 'Sửa xong'].includes(c.status);
+        if (!isRepairItem) return false;
+        if (!q) return true;
+        return (c.code || '').toLowerCase().includes(q) ||
+               (c.model || '').toLowerCase().includes(q) ||
+               (c.customer || '').toLowerCase().includes(q) ||
+               (c.region || '').toLowerCase().includes(q) ||
+               (c.issue || '').toLowerCase().includes(q) ||
+               (c.status || '').toLowerCase().includes(q);
+    });
+
+    const visibleRepairs = showAllRepairs ? activeRepairs : activeRepairs.slice(0, 10);
+    const hasMoreRepairs = activeRepairs.length > 10;
+
     main.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Danh sách máy đang nhận và sửa</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Theo dõi tiến độ sửa chữa, chi phí dự kiến và tình trạng lỗi ${!showAllRepairs && hasMore ? `(Đang hiện 10/${activeRepairs.length} máy mới nhất)` : ''}</p>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Danh sách máy đang nhận và sửa</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Theo dõi tiến độ sửa chữa, chi phí dự kiến và tình trạng lỗi</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2.5">
-                ${hasMore ? `
-                    <button onclick="showAllRepairs = !showAllRepairs; renderRepairs()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-extrabold text-xs shadow-2xs transition-all">
-                        <span>${showAllRepairs ? '🔼 Thu gọn (10 máy)' : `📋 Xem tất cả (${activeRepairs.length})`}</span>
+            <div class="flex flex-wrap items-center gap-2">
+                ${hasMoreRepairs ? `
+                    <button onclick="showAllRepairs = !showAllRepairs; renderRepairs()" class="px-4 py-2.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-extrabold transition-all">
+                        ${showAllRepairs ? '🔼 Thu gọn (10 máy)' : `📋 Xem tất cả (${activeRepairs.length})`}
                     </button>
                 ` : ''}
-                ${isAdmin() ? `
-                    <button onclick="openFaultyInputModal('Đang sửa')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-sm transition-all">
-                        <span>🔧</span> <span>Máy sửa</span>
-                    </button>
-                ` : ''}
+                <button onclick="openFaultyInputModal('Đang sửa')" class="px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs flex items-center gap-2 transition-all">
+                    <span>🔧</span> <span>Máy sửa</span>
+                </button>
             </div>
         </div>
 
-        <div class="card-elevated rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-3 text-xs">
-            <div class="relative flex-1 w-full">
-                <input id="repair-search-input" type="text" value="${repairSearch}" oninput="repairSearch=this.value; renderRepairs(); const el=document.getElementById('repair-search-input'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Tìm mã số máy, loại máy, khách hàng, chi nhánh, lỗi..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500">
-            </div>
-            ${repairSearch ? `
-                <button onclick="repairSearch=''; renderRepairs()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0">
-                    ✕ Xóa tìm kiếm
-                </button>
-            ` : ''}
+        <div class="card-elevated rounded-2xl p-3.5">
+            <input type="text" value="${repairSearch}" oninput="repairSearch = this.value; renderRepairs()" placeholder="🔍 Tìm kiếm mã số máy, loại máy, khách hàng, chi nhánh, lỗi..." class="w-full px-4 py-2 rounded-full border border-slate-200 text-xs focus:outline-none focus:border-blue-500">
         </div>
 
         <div class="card-elevated rounded-2xl overflow-hidden">
@@ -759,26 +780,26 @@ function renderRepairs() {
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-extrabold text-slate-500 uppercase">
-                            <th class="py-3.5 px-4">Mã số máy</th>
-                            <th class="py-3.5 px-4">Khách hàng</th>
-                            <th class="py-3.5 px-4">Chi nhánh</th>
-                            <th class="py-3.5 px-4">Tình trạng lỗi</th>
-                            <th class="py-3.5 px-4">Chi phí dự kiến</th>
-                            <th class="py-3.5 px-4">Ngày sửa xong</th>
-                            <th class="py-3.5 px-4">Trạng thái</th>
+                            <th class="py-3.5 px-4">MÃ SỐ MÁY</th>
+                            <th class="py-3.5 px-4">KHÁCH HÀNG</th>
+                            <th class="py-3.5 px-4">CHI NHÁNH</th>
+                            <th class="py-3.5 px-4">TÌNH TRẠNG LỖI</th>
+                            <th class="py-3.5 px-4">CHI PHÍ DỰ KIẾN</th>
+                            <th class="py-3.5 px-4">NGÀY SỬA XONG</th>
+                            <th class="py-3.5 px-4">TRẠNG THÁI</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        ${displayedRepairs.length === 0 ? `
-                            <tr><td colspan="7" class="py-10 text-center text-slate-400 font-medium">Chưa có máy nào đang nhận sửa chữa.</td></tr>
-                        ` : displayedRepairs.map(c => `
-                            <tr onclick="openComputerDetail('${c.id}')" class="hover:bg-blue-50/50 cursor-pointer transition-colors">
-                                <td class="py-3.5 px-4 font-extrabold text-blue-600">${c.code} <span class="text-slate-400 font-semibold">(${c.model})</span></td>
-                                <td class="py-3.5 px-4 text-slate-700 font-medium">${c.customer || '—'}</td>
+                        ${visibleRepairs.length === 0 ? `
+                            <tr><td colspan="7" class="py-10 text-center text-slate-400">Chưa có máy nào đang nhận sửa chữa.</td></tr>
+                        ` : visibleRepairs.map(c => `
+                            <tr onclick="openComputerDetail('${c.id}')" class="hover:bg-blue-50/40 cursor-pointer transition-colors">
+                                <td class="py-3.5 px-4 font-extrabold text-blue-600">${c.code} <span class="text-slate-400 font-normal">(${c.model})</span></td>
+                                <td class="py-3.5 px-4 text-slate-700">${c.customer || '—'}</td>
                                 <td class="py-3.5 px-4 font-semibold text-slate-700">${c.region}</td>
                                 <td class="py-3.5 px-4 text-slate-700">${c.issue || '—'}</td>
-                                <td class="py-3.5 px-4 font-bold text-slate-800">${formatMoney(c.cost)}</td>
-                                <td class="py-3.5 px-4 font-bold text-emerald-700">${c.doneDate || '—'}</td>
+                                <td class="py-3.5 px-4 font-extrabold text-slate-800">${formatMoney(c.cost)}</td>
+                                <td class="py-3.5 px-4 font-semibold ${c.doneDate ? 'text-emerald-700' : 'text-slate-400'}">${c.doneDate || '—'}</td>
                                 <td class="py-3.5 px-4">${getStatusBadge(c.status)}</td>
                             </tr>
                         `).join('')}
@@ -790,56 +811,46 @@ function renderRepairs() {
 }
 
 // ============================================================================
-// 7. NHẬP MÁY LỖI & CẬP NHẬT CHI TIẾT THIẾT BỊ
+// 8. MODAL NHẬP MÁY LỖI & CẬP NHẬT CHI TIẾT
 // ============================================================================
 function checkDuplicateCode(code, excludeId = null) {
-    const clean = (code || '').trim().toLowerCase();
-    if (!clean) return null;
-    return computers.find(c => c.id !== excludeId && (c.code || '').trim().toLowerCase() === clean) || null;
+    const clean = String(code || '').trim();
+    if (!clean) return false;
+    return computers.some(c => String(c.code || '').trim() === clean && c.id !== excludeId);
 }
 
-function validateInputCode(inputEl, errorElId, excludeId = null) {
-    const errEl = document.getElementById(errorElId);
-    if (!errEl || !inputEl) return false;
-    const dup = checkDuplicateCode(inputEl.value, excludeId);
-    if (dup) {
-        inputEl.classList.add('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
-        inputEl.classList.remove('border-slate-200');
-        errEl.textContent = `⚠️ Mã số máy "${dup.code}" đã tồn tại (${dup.model} - ${dup.region} - ${dup.status})!`;
-        errEl.classList.remove('hidden');
-        return true;
+function validateCodeLive(inputEl, warningId, excludeId = null) {
+    const warnEl = document.getElementById(warningId);
+    if (!warnEl) return;
+    if (checkDuplicateCode(inputEl.value, excludeId)) {
+        inputEl.classList.add('border-rose-500', 'bg-rose-50/40');
+        warnEl.classList.remove('hidden');
     } else {
-        inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'text-rose-700');
-        inputEl.classList.add('border-slate-200');
-        errEl.classList.add('hidden');
-        return false;
+        inputEl.classList.remove('border-rose-500', 'bg-rose-50/40');
+        warnEl.classList.add('hidden');
     }
 }
 
 function openFaultyInputModal(defaultStatus = 'Chờ xử lý') {
-    if (!isAdmin()) {
-        showToast('Vui lòng đăng nhập quyền Quản trị viên để nhập thiết bị!', 'error');
-        return;
-    }
     const today = new Date().toISOString().split('T')[0];
     openModal('⚠️ Nhập Máy Lỗi / Tiếp Nhận Xử Lý', `
         <form onsubmit="submitFaultyMachine(event)" class="space-y-4 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Mã số máy (tối đa 5 số) *</label>
-                    <input id="fi-code" type="text" maxlength="5" required placeholder="VD: 10245" oninput="validateInputCode(this, 'fi-code-error')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold transition-colors">
-                    <p id="fi-code-error" class="hidden text-[11px] font-bold text-rose-600 mt-1"></p>
+                    <input id="inp-code" type="text" maxlength="5" required oninput="this.value=this.value.replace(/\\D/g,''); validateCodeLive(this, 'inp-code-warn')" placeholder="VD: 10245" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
+                    <p id="inp-code-warn" class="hidden text-[11px] font-bold text-rose-600 mt-1">⚠️ Mã số máy này đã tồn tại, vui lòng nhập mã khác!</p>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Loại máy *</label>
-                    <select id="fi-model" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
+                    <select id="inp-model" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
                         <option value="HP">HP</option>
                         <option value="Dell">Dell</option>
                         <option value="Lenovo">Lenovo</option>
                         <option value="Asus">Asus</option>
+                        <option value="Acer">Acer</option>
                         <option value="MacBook">MacBook</option>
-                        <option value="PC Đồng bộ">PC Đồng bộ</option>
-                        <option value="Khác">Khác</option>
+                        <option value="PC Để Bàn">PC Để Bàn</option>
                     </select>
                 </div>
             </div>
@@ -847,11 +858,11 @@ function openFaultyInputModal(defaultStatus = 'Chờ xử lý') {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Tên khách hàng</label>
-                    <input id="fi-customer" type="text" placeholder="Nhập tên khách hàng (không bắt buộc)..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="inp-customer" type="text" placeholder="Nhập tên khách hàng (không bắt buộc)..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Chi nhánh *</label>
-                    <select id="fi-region" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
+                    <select id="inp-region" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
                         <option value="Miền Bắc">Miền Bắc</option>
                         <option value="Miền Trung">Miền Trung</option>
                         <option value="Miền Nam">Miền Nam</option>
@@ -862,49 +873,54 @@ function openFaultyInputModal(defaultStatus = 'Chờ xử lý') {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Tình trạng lỗi *</label>
-                    <input id="fi-issue" type="text" required placeholder="VD: Hỏng pin, không nhận sạc, lỗi bàn phím..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="inp-issue" type="text" required placeholder="VD: Hỏng pin, không nhận sạc, lỗi bàn phím..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Ngày xác nhận lỗi</label>
-                    <input id="fi-confirm-date" type="date" value="${today}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="inp-confirm-date" type="date" value="${today}" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
             </div>
 
             <div>
                 <label class="block font-bold text-slate-700 mb-1.5">Ghi chú</label>
-                <input id="fi-note" type="text" placeholder="Nhập ghi chú thêm (nếu có)..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                <input id="inp-note" type="text" placeholder="Nhập ghi chú thêm (nếu có)..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Chi phí dự kiến (VND)</label>
-                    <input id="fi-cost" type="text" inputmode="numeric" placeholder="500.000" oninput="formatMoneyInput(this)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold">
+                    <input id="inp-cost" type="text" inputmode="numeric" oninput="formatMoneyInput(this)" placeholder="500.000" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Ngày sửa xong</label>
-                    <input id="fi-done-date" type="date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="inp-done-date" type="date" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">IT xử lý</label>
-                    <select id="fi-it" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
+                    <select id="inp-it" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
                         <option value="Bắc IT">Bắc IT</option>
                         <option value="Bình IT">Bình IT</option>
                     </select>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Trạng thái xử lý</label>
-                    <select id="fi-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white text-blue-700">
-                        ${['Chờ xử lý', 'Đang sửa', 'Sửa xong', 'Gửi trả chi nhánh', 'Gửi nhà cung cấp', 'Thanh lý'].map(st => `<option value="${st}" ${st === defaultStatus ? 'selected' : ''}>${st}</option>`).join('')}
+                    <select id="inp-status" onchange="if(this.value==='Sửa xong' && !document.getElementById('inp-done-date').value){ document.getElementById('inp-done-date').value='${today}'; }" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-bold text-blue-600 focus:outline-none focus:border-blue-500">
+                        <option value="Chờ xử lý" ${defaultStatus === 'Chờ xử lý' ? 'selected' : ''}>Chờ xử lý</option>
+                        <option value="Đang sửa" ${defaultStatus === 'Đang sửa' ? 'selected' : ''}>Đang sửa</option>
+                        <option value="Sửa xong" ${defaultStatus === 'Sửa xong' ? 'selected' : ''}>Sửa xong</option>
+                        <option value="Gửi trả chi nhánh">Gửi trả chi nhánh</option>
+                        <option value="Gửi nhà cung cấp">Gửi nhà cung cấp</option>
+                        <option value="Thanh lý">Thanh lý</option>
                     </select>
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
-                <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Hủy</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs">Lưu</button>
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeModal()" class="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">Hủy</button>
+                <button type="submit" class="px-6 py-2.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs transition-colors">Lưu</button>
             </div>
         </form>
     `);
@@ -912,18 +928,18 @@ function openFaultyInputModal(defaultStatus = 'Chờ xử lý') {
 
 function submitFaultyMachine(e) {
     e.preventDefault();
-    const codeInput = document.getElementById('fi-code');
-    const code = codeInput.value.trim();
-    if (!code) return;
-
-    if (validateInputCode(codeInput, 'fi-code-error')) {
-        showToast(`Lỗi: Mã số máy "${code}" đã tồn tại, không được nhập trùng!`, 'error');
-        codeInput.focus();
+    const code = document.getElementById('inp-code').value.trim();
+    if (!code) {
+        showToast('Vui lòng nhập mã số máy!', 'error');
+        return;
+    }
+    if (checkDuplicateCode(code)) {
+        showToast(`Mã số máy #${code} đã tồn tại! Không thể nhập trùng.`, 'error');
         return;
     }
 
-    const status = document.getElementById('fi-status').value || 'Chờ xử lý';
-    let doneDate = document.getElementById('fi-done-date').value;
+    const status = document.getElementById('inp-status').value;
+    let doneDate = document.getElementById('inp-done-date').value;
     if (status === 'Sửa xong' && !doneDate) {
         doneDate = new Date().toISOString().split('T')[0];
     }
@@ -931,42 +947,43 @@ function submitFaultyMachine(e) {
     const newItem = {
         id: 'PC_' + Date.now(),
         code,
-        model: document.getElementById('fi-model').value,
-        customer: document.getElementById('fi-customer').value.trim(),
-        region: document.getElementById('fi-region').value,
-        issue: document.getElementById('fi-issue').value.trim(),
-        confirmDate: document.getElementById('fi-confirm-date').value,
-        note: document.getElementById('fi-note').value.trim(),
-        cost: parseMoneyInput(document.getElementById('fi-cost').value),
+        model: document.getElementById('inp-model').value,
+        customer: document.getElementById('inp-customer').value.trim(),
+        region: document.getElementById('inp-region').value,
+        issue: document.getElementById('inp-issue').value.trim(),
+        confirmDate: document.getElementById('inp-confirm-date').value,
+        note: document.getElementById('inp-note').value.trim(),
+        cost: parseMoneyInput(document.getElementById('inp-cost').value),
         doneDate,
-        itHandler: document.getElementById('fi-it').value,
+        itHandler: document.getElementById('inp-it').value,
         status
     };
 
     computers.unshift(newItem);
     saveData();
     closeModal();
-    showToast(`Đã tiếp nhận máy #${code} (${status})`);
+    showToast(`Đã lưu thiết bị #${code} (${status})!`);
     navigate(currentPage);
 }
 
 function openComputerDetail(id) {
-    const comp = computers.find(c => c.id === id);
-    if (!comp) return;
-    const editable = isAdmin();
+    const c = computers.find(item => item.id === id);
+    if (!c) return;
+    const today = new Date().toISOString().split('T')[0];
+    const formattedCost = c.cost ? Number(c.cost).toLocaleString('vi-VN') : '';
 
-    openModal(`🛠️ Cập nhật Thiết bị #${comp.code}`, `
-        <form onsubmit="saveComputerDetail(event, '${comp.id}')" class="space-y-4 text-xs">
+    openModal(`🛠️ Cập nhật Thiết bị #${c.code}`, `
+        <form onsubmit="saveComputerDetail(event, '${c.id}')" class="space-y-4 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Mã số máy (tối đa 5 số)</label>
-                    <input id="ed-code" type="text" maxlength="5" value="${comp.code}" ${!editable ? 'disabled' : ''} oninput="validateInputCode(this, 'ed-code-error', '${comp.id}')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold transition-colors">
-                    <p id="ed-code-error" class="hidden text-[11px] font-bold text-rose-600 mt-1"></p>
+                    <input id="edit-code" type="text" maxlength="5" value="${c.code}" required oninput="this.value=this.value.replace(/\\D/g,''); validateCodeLive(this, 'edit-code-warn', '${c.id}')" class="w-full px-4 py-2.5 rounded-full border border-slate-200 font-bold focus:outline-none focus:border-blue-500">
+                    <p id="edit-code-warn" class="hidden text-[11px] font-bold text-rose-600 mt-1">⚠️ Mã số máy này đã tồn tại trên hệ thống!</p>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Loại máy</label>
-                    <select id="ed-model" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
-                        ${['HP', 'Dell', 'Lenovo', 'Asus', 'MacBook', 'PC Đồng bộ', 'Khác'].map(m => `<option value="${m}" ${comp.model === m ? 'selected' : ''}>${m}</option>`).join('')}
+                    <select id="edit-model" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
+                        ${['HP', 'Dell', 'Lenovo', 'Asus', 'Acer', 'MacBook', 'PC Để Bàn'].map(m => `<option value="${m}" ${c.model === m ? 'selected' : ''}>${m}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -974,12 +991,12 @@ function openComputerDetail(id) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Tên khách hàng</label>
-                    <input id="ed-customer" type="text" value="${comp.customer || ''}" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="edit-customer" type="text" value="${c.customer || ''}" placeholder="Nhập tên khách hàng..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Chi nhánh</label>
-                    <select id="ed-region" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
-                        ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(r => `<option value="${r}" ${comp.region === r ? 'selected' : ''}>${r}</option>`).join('')}
+                    <select id="edit-region" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
+                        ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(r => `<option value="${r}" ${c.region === r ? 'selected' : ''}>${r}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -987,56 +1004,52 @@ function openComputerDetail(id) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Tình trạng lỗi *</label>
-                    <input id="ed-issue" type="text" required value="${comp.issue || ''}" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="edit-issue" type="text" value="${c.issue || ''}" required class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Ngày xác nhận lỗi</label>
-                    <input id="ed-confirm-date" type="date" value="${comp.confirmDate || ''}" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="edit-confirm-date" type="date" value="${c.confirmDate || ''}" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
             </div>
 
             <div>
                 <label class="block font-bold text-slate-700 mb-1.5">Ghi chú</label>
-                <input id="ed-note" type="text" value="${comp.note || ''}" placeholder="Nhập ghi chú..." ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                <input id="edit-note" type="text" value="${c.note || ''}" placeholder="Nhập ghi chú..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Chi phí dự kiến (VND)</label>
-                    <input id="ed-cost" type="text" inputmode="numeric" value="${comp.cost ? Number(comp.cost).toLocaleString('vi-VN') : ''}" placeholder="500.000" oninput="formatMoneyInput(this)" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold">
+                    <input id="edit-cost" type="text" inputmode="numeric" value="${formattedCost}" oninput="formatMoneyInput(this)" placeholder="500.000" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Ngày sửa xong</label>
-                    <input id="ed-done-date" type="date" value="${comp.doneDate || ''}" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <input id="edit-done-date" type="date" value="${c.doneDate || ''}" class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">IT xử lý</label>
-                    <select id="ed-it" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white">
-                        ${['Bắc IT', 'Bình IT'].map(it => `<option value="${it}" ${comp.itHandler === it ? 'selected' : ''}>${it}</option>`).join('')}
+                    <select id="edit-it" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500">
+                        <option value="Bắc IT" ${c.itHandler === 'Bắc IT' ? 'selected' : ''}>Bắc IT</option>
+                        <option value="Bình IT" ${c.itHandler === 'Bình IT' ? 'selected' : ''}>Bình IT</option>
                     </select>
                 </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1.5">Trạng thái xử lý</label>
-                    <select id="ed-status" ${!editable ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold bg-white text-blue-700">
-                        ${['Chờ xử lý', 'Đang sửa', 'Sửa xong', 'Gửi trả chi nhánh', 'Gửi nhà cung cấp', 'Thanh lý'].map(st => `<option value="${st}" ${comp.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    <select id="edit-status" onchange="if(this.value==='Sửa xong' && !document.getElementById('edit-done-date').value){ document.getElementById('edit-done-date').value='${today}'; }" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-bold text-blue-600 focus:outline-none focus:border-blue-500">
+                        ${['Chờ xử lý', 'Đang sửa', 'Sửa xong', 'Gửi trả chi nhánh', 'Gửi nhà cung cấp', 'Thanh lý'].map(s => `<option value="${s}" ${c.status === s ? 'selected' : ''}>${s}</option>`).join('')}
                     </select>
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
-                ${editable ? `
-                    <button type="button" onclick="deleteComputer('${comp.id}')" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">🗑️ Xóa máy</button>
-                    <div class="flex gap-2">
-                        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">Hủy</button>
-                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-xs">Lưu cập nhật</button>
-                    </div>
-                ` : `
-                    <span class="text-slate-400 italic">Đăng nhập Quản trị viên để chỉnh sửa</span>
-                    <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold">Đóng</button>
-                `}
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <button type="button" onclick="deleteComputer('${c.id}')" class="px-4 py-2.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold transition-colors">🗑️ Xóa máy</button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal()" class="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">Hủy</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-xs transition-colors">Lưu cập nhật</button>
+                </div>
             </div>
         </form>
     `);
@@ -1044,38 +1057,39 @@ function openComputerDetail(id) {
 
 function saveComputerDetail(e, id) {
     e.preventDefault();
-    const comp = computers.find(c => c.id === id);
-    if (!comp) return;
-
-    const codeInput = document.getElementById('ed-code');
-    const newCode = codeInput.value.trim();
-    if (!newCode) return;
-
-    if (validateInputCode(codeInput, 'ed-code-error', id)) {
-        showToast(`Lỗi: Mã số máy "${newCode}" đã tồn tại, không được nhập trùng!`, 'error');
-        codeInput.focus();
+    const c = computers.find(item => item.id === id);
+    if (!c) return;
+    const newCode = document.getElementById('edit-code').value.trim();
+    if (!newCode) {
+        showToast('Vui lòng nhập mã số máy!', 'error');
+        return;
+    }
+    if (checkDuplicateCode(newCode, id)) {
+        showToast(`Mã số máy #${newCode} đã tồn tại! Không thể lưu trùng.`, 'error');
         return;
     }
 
-    comp.code = newCode;
-    comp.model = document.getElementById('ed-model').value;
-    comp.customer = document.getElementById('ed-customer').value.trim();
-    comp.region = document.getElementById('ed-region').value;
-    comp.issue = document.getElementById('ed-issue').value.trim();
-    comp.confirmDate = document.getElementById('ed-confirm-date').value;
-    comp.note = document.getElementById('ed-note').value.trim();
-    comp.cost = parseMoneyInput(document.getElementById('ed-cost').value);
-    comp.doneDate = document.getElementById('ed-done-date').value;
-    comp.itHandler = document.getElementById('ed-it').value;
-    comp.status = document.getElementById('ed-status').value;
-
-    if (comp.status === 'Sửa xong' && !comp.doneDate) {
-        comp.doneDate = new Date().toISOString().split('T')[0];
+    const status = document.getElementById('edit-status').value;
+    let doneDate = document.getElementById('edit-done-date').value;
+    if (status === 'Sửa xong' && !doneDate) {
+        doneDate = new Date().toISOString().split('T')[0];
     }
+
+    c.code = newCode;
+    c.model = document.getElementById('edit-model').value;
+    c.customer = document.getElementById('edit-customer').value.trim();
+    c.region = document.getElementById('edit-region').value;
+    c.issue = document.getElementById('edit-issue').value.trim();
+    c.confirmDate = document.getElementById('edit-confirm-date').value;
+    c.note = document.getElementById('edit-note').value.trim();
+    c.cost = parseMoneyInput(document.getElementById('edit-cost').value);
+    c.doneDate = doneDate;
+    c.itHandler = document.getElementById('edit-it').value;
+    c.status = status;
 
     saveData();
     closeModal();
-    showToast(`Đã cập nhật thiết bị #${comp.code}`);
+    showToast(`Đã cập nhật thiết bị #${c.code}!`);
     navigate(currentPage);
 }
 
@@ -1083,61 +1097,63 @@ function deleteComputer(id) {
     computers = computers.filter(c => c.id !== id);
     saveData();
     closeModal();
-    showToast('Đã xóa thiết bị khỏi hệ thống', 'info');
+    showToast('Đã xóa thiết bị khỏi hệ thống!', 'info');
     navigate(currentPage);
 }
 
 // ============================================================================
-// 8. QUẢN LÝ 3 MIỀN & THÀNH VIÊN
+// 9. QUẢN LÝ 3 MIỀN & THÀNH VIÊN & BÁO CÁO & CÀI ĐẶT
 // ============================================================================
 function renderRegions() {
     const main = document.getElementById('main-content');
     main.innerHTML = `
         <div>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Điều phối Thiết bị 3 Miền</h2>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Điều phối Thiết bị 3 Miền</h2>
             <p class="text-xs text-slate-500 mt-0.5">Địa chỉ chi nhánh và phụ trách kỹ thuật IT tại từng khu vực</p>
         </div>
 
-        <div class="space-y-5">
+        <div class="space-y-4">
             ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(reg => {
+                const info = REGION_INFO[reg];
                 const list = computers.filter(c => c.region === reg);
+                const countBy = (st) => list.filter(c => c.status === st).length;
                 return `
-                    <div class="card-elevated rounded-2xl p-6 space-y-4">
+                    <div class="card-elevated rounded-2xl p-5 space-y-4">
                         <div class="flex items-center justify-between">
                             <h3 class="text-base font-extrabold text-slate-800">🏢 ${reg}</h3>
                             <span class="px-3.5 py-1 rounded-full bg-blue-600 text-white text-xs font-extrabold">${list.length} thiết bị</span>
                         </div>
-                        <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                            <div class="font-bold text-slate-700 mb-1">Địa chỉ chi nhánh:</div>
-                            <div class="text-slate-600">${REGION_INFO[reg].branches[0]}</div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1">
+                            <div class="font-bold text-slate-700">Địa chỉ chi nhánh:</div>
+                            <div class="text-slate-600">${info.branches.join(' • ')}</div>
                         </div>
                         <div class="text-xs text-slate-600">
-                            <strong class="text-slate-800">Phụ trách IT:</strong> ${REGION_INFO[reg].itManager}
+                            <strong class="text-slate-800">Phụ trách IT:</strong> ${info.itManager}
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
-                            <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-100">
-                                <div class="text-[11px] font-bold text-amber-800">Chờ xử lý</div>
-                                <div class="text-lg font-extrabold text-amber-700 mt-1">${list.filter(c=>c.status==='Chờ xử lý').length}</div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center text-xs">
+                            <div class="p-3 rounded-xl bg-amber-50 text-amber-800 font-bold">
+                                <div>Chờ xử lý</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Chờ xử lý')}</div>
                             </div>
-                            <div class="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-100">
-                                <div class="text-[11px] font-bold text-yellow-800">Đang sửa</div>
-                                <div class="text-lg font-extrabold text-yellow-700 mt-1">${list.filter(c=>c.status==='Đang sửa').length}</div>
+                            <div class="p-3 rounded-xl bg-blue-50 text-blue-800 font-bold">
+                                <div>Đang sửa</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Đang sửa')}</div>
                             </div>
-                            <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-100">
-                                <div class="text-[11px] font-bold text-emerald-800">Sửa xong</div>
-                                <div class="text-lg font-extrabold text-emerald-700 mt-1">${list.filter(c=>c.status==='Sửa xong').length}</div>
+                            <div class="p-3 rounded-xl bg-emerald-50 text-emerald-800 font-bold">
+                                <div>Sửa xong</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Sửa xong')}</div>
                             </div>
-                            <div class="p-3.5 rounded-xl bg-indigo-50/80 border border-indigo-100">
-                                <div class="text-[11px] font-bold text-indigo-800">Gửi trả chi nhánh</div>
-                                <div class="text-lg font-extrabold text-indigo-700 mt-1">${list.filter(c=>c.status==='Gửi trả chi nhánh').length}</div>
+                            <div class="p-3 rounded-xl bg-indigo-50 text-indigo-800 font-bold">
+                                <div>Gửi trả chi nhánh</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Gửi trả chi nhánh')}</div>
                             </div>
-                            <div class="p-3.5 rounded-xl bg-purple-50/80 border border-purple-100">
-                                <div class="text-[11px] font-bold text-purple-800">Gửi nhà cung cấp</div>
-                                <div class="text-lg font-extrabold text-purple-700 mt-1">${list.filter(c=>c.status==='Gửi nhà cung cấp').length}</div>
+                            <div class="p-3 rounded-xl bg-purple-50 text-purple-800 font-bold">
+                                <div>Gửi nhà cung cấp</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Gửi nhà cung cấp')}</div>
                             </div>
-                            <div class="p-3.5 rounded-xl bg-rose-50/80 border border-rose-100">
-                                <div class="text-[11px] font-bold text-rose-800">Thanh lý</div>
-                                <div class="text-lg font-extrabold text-rose-700 mt-1">${list.filter(c=>c.status==='Thanh lý').length}</div>
+                            <div class="p-3 rounded-xl bg-rose-50 text-rose-800 font-bold">
+                                <div>Thanh lý</div>
+                                <div class="text-lg font-extrabold mt-0.5">${countBy('Thanh lý')}</div>
                             </div>
                         </div>
                     </div>
@@ -1150,66 +1166,76 @@ function renderRegions() {
 function renderEmployees() {
     const main = document.getElementById('main-content');
     main.innerHTML = `
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Danh sách Thành viên Hệ thống</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Tài khoản nhân sự IT và quản trị điều phối 3 miền</p>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Danh sách Thành viên & Kỹ thuật IT</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Quản lý tài khoản đăng nhập và phân quyền sử dụng hệ thống</p>
             </div>
+            <button onclick="openAuthModal('register')" class="px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs transition-all">
+                + Đăng ký tài khoản mới
+            </button>
         </div>
+
         <div class="card-elevated rounded-2xl overflow-hidden">
-            <table class="w-full text-left text-xs">
-                <thead>
-                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-500 uppercase">
-                        <th class="py-3.5 px-4">Họ và tên</th>
-                        <th class="py-3.5 px-4">Tên đăng nhập</th>
-                        <th class="py-3.5 px-4">Khu vực</th>
-                        <th class="py-3.5 px-4">Vai trò</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    ${employees.length === 0 ? `
-                        <tr><td colspan="4" class="py-8 text-center text-slate-400">Chưa có tài khoản thành viên nào được đăng ký.</td></tr>
-                    ` : employees.map(emp => `
-                        <tr>
-                            <td class="py-3.5 px-4 font-bold text-slate-800">${emp.name}</td>
-                            <td class="py-3.5 px-4 font-mono text-blue-600">${emp.username}</td>
-                            <td class="py-3.5 px-4">${emp.region || '3 Miền'}</td>
-                            <td class="py-3.5 px-4 font-bold">${emp.role}</td>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-extrabold text-slate-500 uppercase">
+                            <th class="py-3.5 px-4">HỌ TÊN</th>
+                            <th class="py-3.5 px-4">TÊN ĐĂNG NHẬP</th>
+                            <th class="py-3.5 px-4">KHU VỰC</th>
+                            <th class="py-3.5 px-4">VAI TRÒ</th>
                         </tr>
-                    `).join('')}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${employees.length === 0 ? `
+                            <tr><td colspan="4" class="py-10 text-center text-slate-400">Chưa có tài khoản thành viên nào được đăng ký.</td></tr>
+                        ` : employees.map(emp => `
+                            <tr class="hover:bg-slate-50/70">
+                                <td class="py-3.5 px-4 font-bold text-slate-800">${emp.name}</td>
+                                <td class="py-3.5 px-4 font-semibold text-blue-600">${emp.username}</td>
+                                <td class="py-3.5 px-4 text-slate-600">${emp.region || '3 Miền'}</td>
+                                <td class="py-3.5 px-4"><span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-bold text-[11px]">${emp.role}</span></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
         </div>
     `;
 }
 
-// ============================================================================
-// 9. BÁO CÁO & CÀI ĐẶT
-// ============================================================================
 function renderReports() {
-    const totalCost = computers.reduce((sum, c) => sum + (Number(c.cost) || 0), 0);
     const main = document.getElementById('main-content');
+    const totalCost = computers.reduce((s, c) => s + (Number(c.cost) || 0), 0);
     main.innerHTML = `
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800">Báo cáo Thống kê Sửa chữa</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Tổng hợp chi phí và số lượng thiết bị theo khu vực</p>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Báo cáo Tổng hợp 3 Miền</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Thống kê chi phí sửa chữa và xuất dữ liệu Excel cuối tháng</p>
             </div>
-            <button onclick="exportFilteredComputersExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs">
-                📥 Xuất Excel Tổng hợp
+            <button onclick="exportFilteredComputersExcel()" class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-all">
+                📥 Xuất Báo Cáo Excel Tổng Hợp
             </button>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="card-elevated rounded-2xl p-6">
-                <div class="text-xs font-bold text-slate-500 uppercase">Tổng chi phí dự kiến toàn quốc</div>
-                <div class="text-2xl font-extrabold text-blue-600 mt-2">${formatMoney(totalCost)}</div>
-            </div>
-            <div class="card-elevated rounded-2xl p-6">
-                <div class="text-xs font-bold text-slate-500 uppercase">Tỷ lệ hoàn thành sửa chữa</div>
-                <div class="text-2xl font-extrabold text-emerald-600 mt-2">
-                    ${computers.length ? Math.round((computers.filter(c=>c.status==='Sửa xong').length / computers.length) * 100) : 0}%
-                </div>
-            </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${['Miền Bắc', 'Miền Trung', 'Miền Nam'].map(reg => {
+                const list = computers.filter(c => c.region === reg);
+                const cost = list.reduce((s, c) => s + (Number(c.cost) || 0), 0);
+                return `
+                    <div class="card-elevated rounded-2xl p-5 space-y-2">
+                        <div class="text-xs font-extrabold text-slate-500 uppercase">${reg}</div>
+                        <div class="text-2xl font-extrabold text-slate-800">${list.length} thiết bị</div>
+                        <div class="text-xs text-emerald-700 font-bold">Chi phí: ${formatMoney(cost)}</div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+
+        <div class="card-elevated rounded-2xl p-5 flex items-center justify-between">
+            <span class="text-sm font-extrabold text-slate-800">Tổng chi phí sửa chữa toàn quốc:</span>
+            <span class="text-xl font-extrabold text-blue-600">${formatMoney(totalCost)}</span>
         </div>
     `;
 }
@@ -1217,24 +1243,30 @@ function renderReports() {
 function renderSettings() {
     const main = document.getElementById('main-content');
     main.innerHTML = `
-        <div class="card-elevated rounded-2xl p-6 space-y-4">
-            <h2 class="text-lg font-extrabold text-slate-800">⚙️ Cài đặt Dữ liệu Hệ thống</h2>
-            <p class="text-xs text-slate-500">Quản lý sao lưu hoặc đặt lại toàn bộ dữ liệu máy tính trên trình duyệt.</p>
-            <button onclick="if(true){ computers=[]; repairs=[]; saveData(); showToast('Đã xóa toàn bộ danh sách thiết bị!'); navigate('dashboard'); }" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">
-                🗑️ Xóa toàn bộ dữ liệu máy tính
-            </button>
+        <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Cài đặt Hệ thống</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Quản lý sao lưu và thiết lập dữ liệu cục bộ</p>
+        </div>
+        <div class="card-elevated rounded-2xl p-5 space-y-4 text-xs">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="font-extrabold text-slate-800 text-sm">Xuất toàn bộ dữ liệu Excel</div>
+                    <div class="text-slate-500">Tải về bản sao lưu đầy đủ tất cả thiết bị 3 miền</div>
+                </div>
+                <button onclick="exportFilteredComputersExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">📥 Tải Excel</button>
+            </div>
         </div>
     `;
 }
 
 // ============================================================================
-// 10. ĐĂNG KÝ / ĐĂNG NHẬP TÀI KHOẢN
+// 10. ĐĂNG KÝ & ĐĂNG NHẬP
 // ============================================================================
 function openAuthModal(tab = 'register') {
     const isReg = tab === 'register';
     openModal(isReg ? '📝 Đăng ký Tài khoản Mới' : '🔐 Đăng nhập Hệ thống', `
         <div class="space-y-4 text-xs">
-            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-2xl">
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100">
                 <button type="button" onclick="openAuthModal('register')" class="py-2 rounded-xl font-extrabold transition-all ${isReg ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500'}">Đăng ký mới</button>
                 <button type="button" onclick="openAuthModal('login')" class="py-2 rounded-xl font-extrabold transition-all ${!isReg ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500'}">Đăng nhập</button>
             </div>
@@ -1243,16 +1275,20 @@ function openAuthModal(tab = 'register') {
                 <form onsubmit="handleRegister(event)" class="space-y-3.5">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Họ và tên *</label>
-                        <input id="reg-name" type="text" required placeholder="Nhập họ tên của bạn..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                        <input id="reg-name" type="text" required placeholder="Nhập họ tên của bạn..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tên đăng nhập *</label>
-                        <input id="reg-user" type="text" required placeholder="Nhập tên đăng nhập..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                        <input id="reg-username" type="text" required placeholder="Nhập tên đăng nhập..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                     </div>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Mật khẩu *</label>
+                        <input id="reg-password" type="password" required placeholder="Nhập mật khẩu..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Khu vực</label>
-                            <select id="reg-region" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-bold">
+                            <label class="block font-bold text-slate-700 mb-1">Khu vực làm việc</label>
+                            <select id="reg-region" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold">
                                 <option value="Miền Bắc">Miền Bắc</option>
                                 <option value="Miền Trung">Miền Trung</option>
                                 <option value="Miền Nam">Miền Nam</option>
@@ -1260,33 +1296,31 @@ function openAuthModal(tab = 'register') {
                         </div>
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">Quyền hạn</label>
-                            <select id="reg-role" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-bold">
+                            <select id="reg-role" class="w-full px-4 py-2.5 rounded-full border border-slate-200 bg-white font-semibold">
                                 <option value="Quản trị viên">Quản trị viên</option>
-                                <option value="Nhân viên">Nhân viên</option>
+                                <option value="Kỹ thuật IT">Kỹ thuật IT</option>
                             </select>
                         </div>
                     </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Mật khẩu *</label>
-                        <input id="reg-pass" type="password" required placeholder="Nhập mật khẩu..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                    <div class="pt-3 flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-5 py-2.5 rounded-full bg-slate-100 text-slate-700 font-bold">Đóng</button>
+                        <button type="submit" class="px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold">Hoàn tất Đăng ký</button>
                     </div>
-                    <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm">
-                        Hoàn tất Đăng ký & Vào Hệ thống
-                    </button>
                 </form>
             ` : `
                 <form onsubmit="handleLogin(event)" class="space-y-3.5">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Tên đăng nhập *</label>
-                        <input id="login-user" type="text" required placeholder="Nhập tên đăng nhập đã đăng ký..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                        <input id="login-username" type="text" required placeholder="Nhập tên đăng nhập đã đăng ký..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                     </div>
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Mật khẩu *</label>
-                        <input id="login-pass" type="password" required placeholder="Nhập mật khẩu..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200">
+                        <input id="login-password" type="password" required placeholder="Nhập mật khẩu..." class="w-full px-4 py-2.5 rounded-full border border-slate-200 focus:outline-none focus:border-blue-500">
                     </div>
-                    <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm">
-                        Đăng nhập
-                    </button>
+                    <div class="pt-3 flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-5 py-2.5 rounded-full bg-slate-100 text-slate-700 font-bold">Đóng</button>
+                        <button type="submit" class="px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold">Đăng nhập</button>
+                    </div>
                 </form>
             `}
         </div>
@@ -1296,39 +1330,39 @@ function openAuthModal(tab = 'register') {
 function handleRegister(e) {
     e.preventDefault();
     const name = document.getElementById('reg-name').value.trim();
-    const username = document.getElementById('reg-user').value.trim();
+    const username = document.getElementById('reg-username').value.trim();
+    const password = document.getElementById('reg-password').value;
     const region = document.getElementById('reg-region').value;
     const role = document.getElementById('reg-role').value;
-    const password = document.getElementById('reg-pass').value;
 
     if (employees.some(emp => emp.username.toLowerCase() === username.toLowerCase())) {
-        showToast('Tên đăng nhập này đã tồn tại!', 'error');
+        showToast('Tên đăng nhập đã tồn tại, vui lòng chọn tên khác!', 'error');
         return;
     }
 
-    const newEmp = {
-        id: 'EMP_' + Date.now(),
+    const newUser = {
+        id: 'USR_' + Date.now(),
         name,
         username,
+        password,
         region,
-        role,
-        password
+        role
     };
-    employees.push(newEmp);
-    currentUser = newEmp;
+    employees.push(newUser);
+    currentUser = newUser;
     saveData();
     updateHeaderUI();
     closeModal();
-    showToast(`Chào mừng ${name} đã đăng ký thành công!`);
+    showToast(`Đăng ký thành công! Chào mừng ${name}`);
     navigate(currentPage);
 }
 
 function handleLogin(e) {
     e.preventDefault();
-    const username = document.getElementById('login-user').value.trim();
-    const password = document.getElementById('login-pass').value;
-
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value;
     const found = employees.find(emp => emp.username.toLowerCase() === username.toLowerCase() && emp.password === password);
+
     if (!found) {
         showToast('Sai tên đăng nhập hoặc mật khẩu!', 'error');
         return;
@@ -1338,7 +1372,7 @@ function handleLogin(e) {
     saveData();
     updateHeaderUI();
     closeModal();
-    showToast(`Xin chào ${found.name}!`);
+    showToast(`Đăng nhập thành công! Xin chào ${found.name}`);
     navigate(currentPage);
 }
 
@@ -1346,12 +1380,12 @@ function logoutUser() {
     currentUser = null;
     saveData();
     updateHeaderUI();
-    showToast('Đã đăng xuất tài khoản', 'info');
-    navigate(currentPage);
+    showToast('Đã đăng xuất khỏi hệ thống!', 'info');
+    navigate('dashboard');
 }
 
 // ============================================================================
-// 11. KHỞI CHẠY ỨNG DỤNG
+// 11. KHỞI TẠO HỆ THỐNG
 // ============================================================================
 window.addEventListener('DOMContentLoaded', () => {
     loadData();
