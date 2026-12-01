@@ -162,8 +162,40 @@ let computers = [];
 let repairs = [];
 let employees = [];
 let currentUser = null;
-// ... existing code ... -->
-function loadData() {
+let cloudSyncReady = false;
+let cloudCallbacks = {
+    saveComputer: null,
+    deleteComputer: null,
+    saveEmployee: null
+};
+
+function isFirebaseConfigured() {
+    const cfg = window.FIREBASE_CONFIG;
+    return Boolean(
+        cfg &&
+        cfg.apiKey && !cfg.apiKey.startsWith('API_KEY_') &&
+        cfg.databaseURL && !cfg.databaseURL.includes('PROJECT_ID')
+    );
+}
+
+function syncRepairsFromComputers() {
+    repairs = computers
+        .filter(c => ['Chờ xử lý', 'Đang sửa', 'Sửa xong'].includes(c.status))
+        .map(c => ({
+            id: c.id,
+            code: c.code,
+            model: c.model,
+            customer: c.customer || '',
+            region: c.region,
+            issue: c.issue || '',
+            cost: Number(c.cost) || 0,
+            doneDate: c.doneDate || '',
+            itHandler: c.itHandler || '',
+            status: c.status
+        }));
+}
+
+function loadLocalCache() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -178,11 +210,11 @@ function loadData() {
             }
         }
     } catch (e) {
-        console.error('Lỗi đọc dữ liệu:', e);
+        console.error('Lỗi đọc dữ liệu cục bộ:', e);
     }
 }
 
-function saveData() {
+function saveLocalCache() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
             computers,
@@ -191,7 +223,24 @@ function saveData() {
             currentUser
         }));
     } catch (e) {
-        console.error('Lỗi lưu dữ liệu:', e);
+        console.error('Lỗi lưu dữ liệu cục bộ:', e);
+    }
+}
+
+function saveData(options = {}) {
+    syncRepairsFromComputers();
+    saveLocalCache();
+
+    if (!isFirebaseConfigured() || !cloudSyncReady) return;
+
+    if (options.computer && typeof cloudCallbacks.saveComputer === 'function') {
+        cloudCallbacks.saveComputer(options.computer);
+    }
+    if (options.deletedComputerId && typeof cloudCallbacks.deleteComputer === 'function') {
+        cloudCallbacks.deleteComputer(options.deletedComputerId);
+    }
+    if (options.employee && typeof cloudCallbacks.saveEmployee === 'function') {
+        cloudCallbacks.saveEmployee(options.employee);
     }
 }
 
@@ -610,7 +659,6 @@ function renderDashboardCharts() {
         }));
     }
 
-    // Phân loại nhóm lỗi từ mô tả thực tế
     const issueCategories = {
         'Pin / Sạc / Nguồn': 0,
         'Bàn phím / Chuột': 0,
@@ -656,7 +704,6 @@ function renderDashboardCharts() {
         }));
     }
 
-    // Phân bổ theo hãng / dòng máy
     const modelMap = {};
     computers.forEach(c => {
         const m = c.model || 'Khác';
@@ -773,7 +820,6 @@ async function runAIDeepAnalysis() {
     }
 
     if (!resultHtml) {
-        // Fallback phân tích thông minh cục bộ nếu mất kết nối mạng
         const topRegion = ['Miền Bắc', 'Miền Trung', 'Miền Nam']
             .map(r => ({ r, count: computers.filter(c => c.region === r).length }))
             .sort((a, b) => b.count - a.count)[0];
@@ -1013,7 +1059,7 @@ function receiveFaultyForRepair(id) {
     const comp = computers.find(c => c.id === id);
     if (!comp) return;
     comp.status = 'Đang sửa';
-    saveData();
+    saveData({ computer: comp });
     showToast(`Đã tiếp nhận máy #${comp.code} sang trạng thái Đang sửa!`);
     renderFaultyMachines();
 }
@@ -1246,7 +1292,7 @@ function submitFaultyMachine(e) {
     };
 
     computers.unshift(newItem);
-    saveData();
+    saveData({ computer: newItem });
     closeModal();
     showToast(`Đã lưu thiết bị #${code} (${status})!`);
     navigate(currentPage);
@@ -1373,7 +1419,7 @@ function saveComputerDetail(e, id) {
     c.itHandler = document.getElementById('edit-it').value;
     c.status = status;
 
-    saveData();
+    saveData({ computer: c });
     closeModal();
     showToast(`Đã cập nhật thiết bị #${c.code}!`);
     navigate(currentPage);
@@ -1381,7 +1427,7 @@ function saveComputerDetail(e, id) {
 
 function deleteComputer(id) {
     computers = computers.filter(c => c.id !== id);
-    saveData();
+    saveData({ deletedComputerId: id });
     closeModal();
     showToast('Đã xóa thiết bị khỏi hệ thống!', 'info');
     navigate(currentPage);
@@ -1528,12 +1574,19 @@ function renderReports() {
 
 function renderSettings() {
     const main = document.getElementById('main-content');
+    const syncStatusText = isFirebaseConfigured()
+        ? 'Đã cấu hình Firebase Realtime Database (đồng bộ đa máy).'
+        : 'Chưa điền cấu hình Firebase thật — đang lưu cục bộ trên trình duyệt.';
+
     main.innerHTML = `
         <div>
             <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">Cài đặt Hệ thống</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Quản lý sao lưu và thiết lập dữ liệu cục bộ</p>
+            <p class="text-xs text-slate-500 mt-0.5">Quản lý sao lưu, đồng bộ đám mây và thiết lập dữ liệu</p>
         </div>
         <div class="card-elevated rounded-2xl p-5 space-y-4 text-xs">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-slate-700 font-medium">
+                ☁️ <strong>Trạng thái đồng bộ:</strong> ${syncStatusText}
+            </div>
             <div class="flex items-center justify-between">
                 <div>
                     <div class="font-extrabold text-slate-800 text-sm">Xuất toàn bộ dữ liệu Excel</div>
@@ -1636,7 +1689,7 @@ function handleRegister(e) {
     };
     employees.push(newUser);
     currentUser = newUser;
-    saveData();
+    saveData({ employee: newUser });
     updateHeaderUI();
     closeModal();
     showToast(`Đăng ký thành công! Chào mừng ${name}`);
@@ -1673,14 +1726,145 @@ function logoutUser() {
 // ============================================================================
 // 11. KHỞI TẠO HỆ THỐNG
 // ============================================================================
-window.addEventListener('DOMContentLoaded', () => {
-    loadData();
+function startAppUI() {
     updateHeaderUI();
-    navigate('dashboard');
-    if (!currentUser) {
+    navigate(currentPage);
+    if (!currentUser && document.getElementById('modal-backdrop').classList.contains('hidden')) {
         openAuthModal('register');
     }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    loadLocalCache();
+    syncRepairsFromComputers();
+    startAppUI();
+    if (typeof window.initFirebaseRealtimeSync === 'function') {
+        window.initFirebaseRealtimeSync();
+    }
 });
+</script>
+
+<!-- FIREBASE REALTIME DATABASE SYNC (ĐỒNG BỘ DỮ LIỆU ĐA MÁY) -->
+<script type="module">
+    // Import the functions you need from the SDKs you need
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import { getDatabase, ref, set, remove, onValue } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+    // Your web app's Firebase configuration
+    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+    const firebaseConfig = {
+        apiKey: "AIzaSyDzOUi0j50I_dMwA3JFRvUDMNdn1t84050",
+        authDomain: "quanlylaptop-be80a.firebaseapp.com",
+        databaseURL: "https://quanlylaptop-be80a-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "quanlylaptop-be80a",
+        storageBucket: "quanlylaptop-be80a.firebasestorage.app",
+        messagingSenderId: "302907383423",
+        appId: "1:302907383423:web:63896d3de22ab57978a94a",
+        measurementId: "G-7XWD7PZREX"
+    };
+
+    window.FIREBASE_CONFIG = firebaseConfig;
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    try {
+        getAnalytics(app);
+    } catch (e) {
+        // Bỏ qua nếu chạy trên môi trường không hỗ trợ Analytics
+    }
+
+    window.initFirebaseRealtimeSync = function initFirebaseRealtimeSync() {
+        if (!isFirebaseConfigured()) {
+            return;
+        }
+
+        try {
+            const db = getDatabase(app);
+
+            const computersRef = ref(db, "computers");
+            const repairsRef = ref(db, "repairs");
+            const employeesRef = ref(db, "employees");
+
+            cloudCallbacks.saveComputer = async (comp) => {
+                if (!comp || !comp.id) return;
+                await set(ref(db, `computers/${comp.id}`), comp);
+                if (['Chờ xử lý', 'Đang sửa', 'Sửa xong'].includes(comp.status)) {
+                    await set(ref(db, `repairs/${comp.id}`), {
+                        id: comp.id,
+                        code: comp.code,
+                        model: comp.model,
+                        customer: comp.customer || '',
+                        region: comp.region,
+                        issue: comp.issue || '',
+                        cost: Number(comp.cost) || 0,
+                        doneDate: comp.doneDate || '',
+                        itHandler: comp.itHandler || '',
+                        status: comp.status
+                    });
+                } else {
+                    await remove(ref(db, `repairs/${comp.id}`));
+                }
+            };
+
+            cloudCallbacks.deleteComputer = async (id) => {
+                if (!id) return;
+                await remove(ref(db, `computers/${id}`));
+                await remove(ref(db, `repairs/${id}`));
+            };
+
+            cloudCallbacks.saveEmployee = async (emp) => {
+                if (!emp || !emp.id) return;
+                await set(ref(db, `employees/${emp.id}`), emp);
+            };
+
+            cloudSyncReady = true;
+
+            onValue(computersRef, (snapshot) => {
+                const raw = snapshot.val() || {};
+                const list = Object.values(raw).filter(Boolean);
+                list.sort((a, b) => Number(String(b.id || '').replace(/\D/g, '') || 0) - Number(String(a.id || '').replace(/\D/g, '') || 0));
+                computers = list;
+                syncRepairsFromComputers();
+                saveLocalCache();
+                if (currentPage === 'dashboard') {
+                    renderDashboard();
+                } else {
+                    navigate(currentPage);
+                }
+            }, (err) => {
+                console.error('Lỗi đồng bộ computers từ Firebase:', err);
+                showToast('Không thể đọc dữ liệu computers từ Firebase. Kiểm tra Rules hoặc cấu hình!', 'error');
+            });
+
+            onValue(repairsRef, (snapshot) => {
+                const raw = snapshot.val() || {};
+                repairs = Object.values(raw).filter(Boolean);
+                saveLocalCache();
+            });
+
+            onValue(employeesRef, (snapshot) => {
+                const raw = snapshot.val() || {};
+                employees = Object.values(raw).filter(emp => emp && !['TV001', 'TV002'].includes(emp.id));
+                if (currentUser && currentUser.username) {
+                    const matched = employees.find(e => e.username.toLowerCase() === currentUser.username.toLowerCase());
+                    if (matched) currentUser = matched;
+                }
+                saveLocalCache();
+                updateHeaderUI();
+                if (currentPage === 'employees') {
+                    renderEmployees();
+                }
+            });
+        } catch (err) {
+            console.error('Lỗi khởi tạo Firebase:', err);
+            showToast('Lỗi khởi tạo Firebase Realtime Database!', 'error');
+        }
+    };
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        window.initFirebaseRealtimeSync();
+    }
 </script>
 </body>
 </html>
