@@ -1745,14 +1745,11 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 
 <!-- FIREBASE REALTIME DATABASE SYNC (ĐỒNG BỘ DỮ LIỆU ĐA MÁY) -->
+<!-- FIREBASE REALTIME DATABASE SYNC (ĐỒNG BỘ DỮ LIỆU ĐA MÁY) -->
 <script type="module">
-    // Import the functions you need from the SDKs you need
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
     import { getDatabase, ref, set, remove, onValue } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
-    // Your web app's Firebase configuration
-    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
     const firebaseConfig = {
         apiKey: "AIzaSyDzOUi0j50I_dMwA3JFRvUDMNdn1t84050",
         authDomain: "quanlylaptop-be80a.firebaseapp.com",
@@ -1765,19 +1762,15 @@ window.addEventListener('DOMContentLoaded', () => {
     };
 
     window.FIREBASE_CONFIG = firebaseConfig;
+    let firebaseInitialized = false;
 
-    // Initialize Firebase
     const app = initializeApp(firebaseConfig);
-    try {
-        getAnalytics(app);
-    } catch (e) {
-        // Bỏ qua nếu chạy trên môi trường không hỗ trợ Analytics
-    }
 
     window.initFirebaseRealtimeSync = function initFirebaseRealtimeSync() {
-        if (!isFirebaseConfigured()) {
+        if (firebaseInitialized || !isFirebaseConfigured()) {
             return;
         }
+        firebaseInitialized = true;
 
         try {
             const db = getDatabase(app);
@@ -1833,8 +1826,8 @@ window.addEventListener('DOMContentLoaded', () => {
                     navigate(currentPage);
                 }
             }, (err) => {
-                console.error('Lỗi đồng bộ computers từ Firebase:', err);
-                showToast('Không thể đọc dữ liệu computers từ Firebase. Kiểm tra Rules hoặc cấu hình!', 'error');
+                console.error('Chi tiết lỗi Firebase:', err.code, err.message);
+                showToast(`Lỗi Firebase (${err.code || 'PERMISSION_DENIED'}): Hãy bật .read/.write = true trong tab Rules!`, 'error');
             });
 
             onValue(repairsRef, (snapshot) => {
@@ -1862,9 +1855,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
-        window.initFirebaseRealtimeSync();
-    }
+    window.initFirebaseRealtimeSync();
 </script>
 </body>
 </html>
